@@ -1,4 +1,4 @@
-import type { IsoDate } from "@/convex/lib/dates";
+import { daysBetween, type IsoDate } from "@/convex/lib/dates";
 
 const dayFormat = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -8,11 +8,16 @@ const dayFormat = new Intl.DateTimeFormat("en-US", {
 
 export const formatDay = (date: IsoDate) => dayFormat.format(new Date(`${date}T00:00:00Z`));
 
+/** "Dec 24", "Dec 24–26" or "Dec 30 – Jan 2". */
 export const formatPeriod = (start: IsoDate, end: IsoDate) =>
-  start === end ? formatDay(start) : `${formatDay(start)} to ${formatDay(end)}`;
+  dayFormat.formatRange(new Date(`${start}T00:00:00Z`), new Date(`${end}T00:00:00Z`));
 
 export const plural = (count: number, noun: string) =>
   `${count} ${noun}${count === 1 ? "" : "s"}`;
+
+/** Both end days count: a loan from Monday to Tuesday lasts two days. */
+export const loanLength = (start: IsoDate, end: IsoDate) =>
+  plural(daysBetween(start, end) + 1, "day");
 
 const relativeFormat = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
 

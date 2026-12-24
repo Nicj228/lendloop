@@ -2,79 +2,78 @@
 
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
+import { Plus } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
-import {
-  CATEGORIES,
-  CATEGORY_LABELS,
-  CONDITIONS,
-  CONDITION_LABELS,
-  type Category,
-  type Condition,
-} from "@/convex/lib/catalog";
+import { CATEGORY_LABELS, CONDITION_LABELS } from "@/convex/lib/catalog";
+import type { IsoDate } from "@/convex/lib/dates";
+import { formatDay, plural } from "@/lib/format";
 import { useSubmit, useToday } from "@/lib/hooks";
-import { availabilityText } from "./ToolBoard";
-import { ToolSilhouette } from "./ToolSilhouette";
-import { Button, Dialog, EmptyState, ErrorText, Field, Loading, PageHeader } from "./ui";
+import { ListingDialog } from "./ListingDialog";
+import { StatusBadge, toolStatus } from "./StatusBadge";
+import { EmptyHook } from "./ToolBoard";
+import { ToolTile } from "./ToolSilhouette";
+import {
+  Button,
+  buttonStyle,
+  ConfirmDialog,
+  Dialog,
+  EmptyState,
+  linkStyle,
+  PageHeader,
+  RowsSkeleton,
+} from "./ui";
 
-type Listing = FunctionReturnType<typeof api.tools.listMine>[number];
+export type Listing = FunctionReturnType<typeof api.tools.listMine>[number];
 
 export function MyListings() {
   const today = useToday();
   const tools = useQuery(api.tools.listMine, { today });
-  const [editing, setEditing] = useState<Listing | "new">();
+  // "/listings?new" opens the form directly, from the empty tool board.
+  const openForm = useSearchParams().has("new");
+  const [editing, setEditing] = useState<Listing | "new" | undefined>(openForm ? "new" : undefined);
   const [removing, setRemoving] = useState<Listing>();
+
+  const addButton = (
+    <Button tone="paint" onClick={() => setEditing("new")}>
+      <Plus aria-hidden className="size-5" />
+      List a tool
+    </Button>
+  );
 
   return (
     <>
-      <PageHeader title="My listings">
-        <Button tone="paint" onClick={() => setEditing("new")}>
-          List a tool
-        </Button>
+      <PageHeader title="My listings" intro="The tools you lend. You approve every loan.">
+        {tools && tools.length > 0 && addButton}
       </PageHeader>
       {!tools ? (
-        <Loading />
+        <RowsSkeleton />
       ) : tools.length === 0 ? (
-        <EmptyState title="You have not listed anything">
+        <EmptyState title="You have not listed anything yet" art={<EmptyHook />} action={addButton}>
           Think of the drill you use twice a year. List it, and you decide who borrows it and when.
         </EmptyState>
       ) : (
-        <ul className="divide-y divide-line rounded-lg bg-white ring-1 ring-line">
-          {tools.map((tool) => {
-            const out = tool.availability.state === "on-loan";
-            return (
-              <li key={tool._id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4 sm:p-5">
-                <ToolSilhouette
-                  category={tool.category}
-                  out={out}
-                  className="size-11 shrink-0 text-board"
-                />
-                <div className="min-w-0 flex-1 basis-56">
-                  <h2 className="text-lg font-bold wrap-anywhere">{tool.name}</h2>
-                  <p className="text-muted">
-                    {CATEGORY_LABELS[tool.category]}, {CONDITION_LABELS[tool.condition].toLowerCase()}
-                  </p>
-                  <p className={`font-semibold ${out ? "text-muted" : "text-good"}`}>
-                    {availabilityText(tool, today)}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <Button tone="quiet" onClick={() => setEditing(tool)}>
-                    Edit
-                  </Button>
-                  <Button tone="danger" onClick={() => setRemoving(tool)}>
-                    Remove
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
+        <ul className="divide-y divide-line rounded-xl bg-surface ring-1 ring-line">
+          {tools.map((tool) => (
+            <ListingRow
+              key={tool._id}
+              tool={tool}
+              today={today}
+              onEdit={() => setEditing(tool)}
+              onRemove={() => setRemoving(tool)}
+            />
+          ))}
         </ul>
       )}
       {editing && (
         <ListingDialog
           listing={editing === "new" ? undefined : editing}
-          onClose={() => setEditing(undefined)}
+          onClose={() => {
+            setEditing(undefined);
+            if (openForm) window.history.replaceState(null, "", "/listings");
+          }}
         />
       )}
       {removing && <RemoveDialog listing={removing} onClose={() => setRemoving(undefined)} />}
@@ -82,116 +81,86 @@ export function MyListings() {
   );
 }
 
-function ListingDialog({ listing, onClose }: { listing?: Listing; onClose: () => void }) {
-  const create = useMutation(api.tools.create);
-  const update = useMutation(api.tools.update);
-  const { submit, pending, error } = useSubmit();
+type RowProps = { tool: Listing; today: IsoDate; onEdit: () => void; onRemove: () => void };
 
-  async function save(form: FormData) {
-    const fields = {
-      name: String(form.get("name")),
-      category: form.get("category") as Category,
-      condition: form.get("condition") as Condition,
-      description: String(form.get("description")),
-    };
-    const saved = await submit(() =>
-      listing ? update({ toolId: listing._id, ...fields }) : create(fields),
-    );
-    if (saved) onClose();
-  }
-
+function ListingRow({ tool, today, onEdit, onRemove }: RowProps) {
+  const { availability, pendingRequests } = tool;
   return (
-    <Dialog title={listing ? "Edit listing" : "List a tool"} onClose={onClose}>
-      <form
-        className="space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save(new FormData(event.currentTarget));
-        }}
-      >
-        <Field label="Name">
-          {(props) => (
-            <input
-              {...props}
-              name="name"
-              required
-              minLength={2}
-              maxLength={60}
-              defaultValue={listing?.name}
-              placeholder="Cordless drill"
-            />
+    <li className="flex gap-4 p-4 sm:gap-5 sm:p-5">
+      <ToolTile category={tool.category} out={availability.state === "on-loan"} />
+      <div className="flex min-w-0 flex-1 flex-col gap-x-6 gap-y-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2 className="font-sans text-lg leading-snug font-bold wrap-anywhere">{tool.name}</h2>
+            <StatusBadge {...toolStatus(availability, today)} />
+          </div>
+          <p className="text-muted">
+            {CATEGORY_LABELS[tool.category]}, {CONDITION_LABELS[tool.condition].toLowerCase()}
+            {availability.state === "available" &&
+              availability.nextLoanStart &&
+              `. Booked from ${formatDay(availability.nextLoanStart)}`}
+          </p>
+          {pendingRequests > 0 && (
+            <p>
+              <Link href="/incoming" className={linkStyle}>
+                {plural(pendingRequests, "request")} waiting for your answer
+              </Link>
+            </p>
           )}
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Category">
-            {(props) => (
-              <select {...props} name="category" defaultValue={listing?.category}>
-                {CATEGORIES.map((category) => (
-                  <option key={category} value={category}>
-                    {CATEGORY_LABELS[category]}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-          <Field label="Condition">
-            {(props) => (
-              <select {...props} name="condition" defaultValue={listing?.condition ?? "good"}>
-                {CONDITIONS.map((condition) => (
-                  <option key={condition} value={condition}>
-                    {CONDITION_LABELS[condition]}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
         </div>
-        <Field label="Description" hint="optional">
-          {(props) => (
-            <textarea
-              {...props}
-              name="description"
-              rows={3}
-              maxLength={400}
-              defaultValue={listing?.description}
-              placeholder="What is included, and anything to know before using it"
-            />
-          )}
-        </Field>
-        <ErrorText>{error}</ErrorText>
-        <Button type="submit" disabled={pending}>
-          {listing ? "Save changes" : "List tool"}
-        </Button>
-      </form>
-    </Dialog>
+        <div className="flex shrink-0 gap-2">
+          <Button tone="quiet" aria-label={`Edit ${tool.name}`} onClick={onEdit}>
+            Edit
+          </Button>
+          <Button tone="danger" aria-label={`Remove ${tool.name}`} onClick={onRemove}>
+            Remove
+          </Button>
+        </div>
+      </div>
+    </li>
   );
 }
 
 function RemoveDialog({ listing, onClose }: { listing: Listing; onClose: () => void }) {
   const remove = useMutation(api.tools.remove);
   const { submit, pending, error } = useSubmit();
-  return (
-    <Dialog title={`Remove ${listing.name}?`} onClose={onClose}>
-      <p className="mb-5">
-        It disappears from the board, and pending requests for it are declined.
-      </p>
-      <div className="space-y-4">
-        <ErrorText>{error}</ErrorText>
-        <div className="flex gap-2">
-          <Button
-            tone="danger"
-            disabled={pending}
-            onClick={async () => {
-              if (await submit(() => remove({ toolId: listing._id }))) onClose();
-            }}
-          >
-            Remove listing
-          </Button>
-          <Button tone="quiet" onClick={onClose}>
-            Keep it
-          </Button>
+  const { name, availability, pendingRequests } = listing;
+
+  // Convex refuses this case, so say what to do instead of offering a button that fails.
+  if (availability.state === "on-loan" || availability.nextLoanStart) {
+    return (
+      <Dialog title={`${name} is promised to someone`} onClose={onClose}>
+        <p className="mb-5 text-muted">
+          Mark the loan returned, or cancel it if it has not started. Then you can remove the
+          listing.
+        </p>
+        <div className="flex justify-end">
+          <Link href="/incoming" className={buttonStyle("primary")}>
+            See its loans
+          </Link>
         </div>
-      </div>
-    </Dialog>
+      </Dialog>
+    );
+  }
+  return (
+    <ConfirmDialog
+      title={`Remove ${name}?`}
+      body={
+        pendingRequests > 0
+          ? `It disappears from the board, and ${plural(pendingRequests, "waiting request")} will be declined.`
+          : "It disappears from the board. Past loans stay in your history."
+      }
+      confirmLabel="Remove listing"
+      cancelLabel="Keep listing"
+      pending={pending}
+      error={error}
+      onClose={onClose}
+      onConfirm={async () => {
+        const removed = await submit(() => remove({ toolId: listing._id }), {
+          success: `${name} removed`,
+        });
+        if (removed) onClose();
+      }}
+    />
   );
 }

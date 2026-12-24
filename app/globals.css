@@ -2,44 +2,87 @@
 
 /*
  * The look comes from a workshop shadow board: tools hang on painted pegboard, and
- * a tool that is out leaves its outline behind.
+ * a tool that is out leaves its outline behind. Blue is the board, yellow is the paint.
+ * Every color is defined once, for both schemes, and named by role.
  */
+:root {
+  color-scheme: light dark;
+}
+
 @theme {
-  --color-board: #1f4e79;
-  --color-board-deep: #153a5c;
+  --color-board: light-dark(#1f4e79, #1a3d60);
+  --color-board-deep: light-dark(#153a5c, #112c47);
+  --color-on-board: #ffffff;
+  --color-on-board-muted: #cfe0ee;
   --color-paint: #f7c948;
-  --color-ink: #14212b;
-  --color-muted: #52636f;
-  --color-line: #d3dce3;
-  --color-paper: #f4f7f9;
-  --color-good: #17693f;
-  --color-late: #b42318;
+  --color-paint-hover: #ffdb70;
+  --color-on-paint: #14212b;
+  /* Overdue counter. Same in both schemes, because the board stays blue. */
+  --color-alert: #fde7e4;
+  --color-on-alert: #a11d12;
+
+  --color-canvas: light-dark(#f4f7f9, #0e1922);
+  --color-surface: light-dark(#ffffff, #162430);
+  --color-sunken: light-dark(#eaf0f4, #1e2f3d);
+  --color-line: light-dark(#d5dfe6, #2b3f4e);
+  --color-control: light-dark(#7d8f9c, #6d8495);
+  --color-ink: light-dark(#14212b, #e9f0f5);
+  --color-muted: light-dark(#4f616e, #a3b5c2);
+
+  --color-action: light-dark(#1f4e79, #9ccbf4);
+  --color-action-hover: light-dark(#153a5c, #bddcf8);
+  --color-on-action: light-dark(#ffffff, #0e1922);
+
+  --color-good: light-dark(#14603a, #8fdcb2);
+  --color-good-soft: light-dark(#e0f2e8, #17382a);
+  --color-wait: light-dark(#6b4a00, #f6d376);
+  --color-wait-soft: light-dark(#fdefc2, #3c3213);
+  --color-out: light-dark(#1f4e79, #a9d0f3);
+  --color-out-soft: light-dark(#dfebf6, #1c3850);
+  --color-late: light-dark(#a11d12, #ffb1a8);
+  --color-late-soft: light-dark(#fde7e4, #4a211d);
 
   --font-display: var(--font-bricolage), sans-serif;
   --font-sans: var(--font-atkinson), sans-serif;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
   body {
-    background: var(--color-paper);
+    background: var(--color-canvas);
     color: var(--color-ink);
+    accent-color: var(--color-action);
+    caret-color: var(--color-action);
+  }
+
+  ::selection {
+    background: var(--color-paint);
+    color: var(--color-on-paint);
   }
 
   h1,
-  h2,
-  h3 {
+  h2 {
     font-family: var(--font-display);
     text-wrap: balance;
   }
 
+  p {
+    text-wrap: pretty;
+  }
+
   :focus-visible {
-    outline: 3px solid var(--color-paint);
+    outline: 3px solid var(--color-action);
     outline-offset: 2px;
-    box-shadow: 0 0 0 2px var(--color-ink);
+  }
+
+  /* On the board, the ring has to stand out from blue. */
+  .on-board :focus-visible {
+    outline-color: var(--color-paint);
   }
 
   dialog::backdrop {
-    background: rgb(21 58 92 / 0.6);
+    background: rgb(8 20 31 / 0.6);
   }
 }
 
@@ -49,11 +92,50 @@
   background-size: 28px 28px;
 }
 
+@utility skeleton {
+  border-radius: 0.375rem;
+  background: var(--color-sunken);
+  animation: skeleton 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes skeleton {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* The hero's one moment: a borrowed tool comes back and fills its outline. */
+@utility tool-returns {
+  animation: tool-returns 900ms var(--ease-out) 700ms backwards;
+}
+
+@keyframes tool-returns {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@utility dialog-enter {
+  animation: dialog-enter 200ms var(--ease-out);
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
