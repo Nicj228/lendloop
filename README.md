@@ -54,7 +54,7 @@ n8n 2.50 needs Node 24. Load the variables, import, start:
 ```sh
 npm install --global n8n@2.50.20
 set -a; source n8n/.env; set +a
-export CONVEX_SITE_URL=http://127.0.0.1:3211 GENERIC_TIMEZONE=UTC
+export CONVEX_SITE_URL=http://127.0.0.1:3211 GENERIC_TIMEZONE=UTC   # port from .env.local
 node n8n/import.mjs
 n8n start
 ```
@@ -80,7 +80,8 @@ npm run lint
 | Convex and `n8n/.env` | `CONVEX_TO_N8N_SECRET` | Signs calls from Convex to n8n |
 | Convex and `n8n/.env` | `N8N_TO_CONVEX_SECRET` | Signs calls from n8n to Convex |
 | `n8n/.env` | `N8N_ENCRYPTION_KEY` | Encrypts n8n's stored credentials |
-| `n8n/.env` | `CONVEX_SITE_URL`, `SMTP_*` | Optional overrides |
+| `n8n/.env` | `CONVEX_SITE_URL` | Convex HTTP address, as seen from n8n |
+| `n8n/.env` | `SMTP_*` | Optional. The bundled Mailpit by default |
 
 `npm run setup` fills in all of them. Convex checks its own at deploy time, so a missing secret fails the deploy rather than a user's request. To use your own Clerk app, put its keys in `.env.local` before running setup.
 

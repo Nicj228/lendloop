@@ -94,6 +94,11 @@ function issuerFrom(publishableKey) {
 function ensureN8nEnv() {
   if (!existsSync(N8N_ENV)) {
     const secret = () => randomBytes(32).toString("hex");
+    // From inside the n8n container, the host is not 127.0.0.1.
+    const convexSiteUrl = readEnv(APP_ENV).NEXT_PUBLIC_CONVEX_SITE_URL.replace(
+      /127\.0\.0\.1|localhost/,
+      "host.docker.internal",
+    );
     writeFileSync(
       N8N_ENV,
       [
@@ -101,6 +106,7 @@ function ensureN8nEnv() {
         `CONVEX_TO_N8N_SECRET=${secret()}`,
         `N8N_TO_CONVEX_SECRET=${secret()}`,
         `N8N_ENCRYPTION_KEY=${secret()}`,
+        `CONVEX_SITE_URL=${convexSiteUrl}`,
         "",
       ].join("\n"),
       { mode: 0o600 },
