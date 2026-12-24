@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+/*
+ * The look comes from a workshop shadow board: tools hang on painted pegboard, and
+ * a tool that is out leaves its outline behind.
+ */
+@theme {
+  --color-board: #1f4e79;
+  --color-board-deep: #153a5c;
+  --color-paint: #f7c948;
+  --color-ink: #14212b;
+  --color-muted: #52636f;
+  --color-line: #d3dce3;
+  --color-paper: #f4f7f9;
+  --color-good: #17693f;
+  --color-late: #b42318;
+
+  --font-display: var(--font-bricolage), sans-serif;
+  --font-sans: var(--font-atkinson), sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-paint);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-ink);
+  }
+
+  dialog::backdrop {
+    background: rgb(21 58 92 / 0.6);
+  }
+}
+
+@utility pegboard {
+  background-color: var(--color-board);
+  background-image: radial-gradient(circle, var(--color-board-deep) 2.5px, transparent 3px);
+  background-size: 28px 28px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
