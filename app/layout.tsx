@@ -5,7 +5,11 @@ import { ConvexClerkProvider } from "@/components/ConvexClerkProvider";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({ variable: "--font-bricolage", subsets: ["latin"] });
-const atkinson = Atkinson_Hyperlegible_Next({ variable: "--font-atkinson", subsets: ["latin"] });
+const atkinson = Atkinson_Hyperlegible_Next({
+  variable: "--font-atkinson",
+  subsets: ["latin"],
+  adjustFontFallback: false, // Next.js has no fallback metrics for this font.
+});
 
 export const metadata: Metadata = {
   title: { default: "LendLoop", template: "%s | LendLoop" },

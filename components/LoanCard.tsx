@@ -72,7 +72,7 @@ export function LoanCard({ loan, viewer, children }: Props) {
           <p>{formatPeriod(loan.startDate, loan.endDate)}</p>
           <p className="text-muted">
             {viewer !== "borrower" && <>Borrower: {loan.borrower.name}</>}
-            {viewer === "admin" && ". "}
+            {viewer === "admin" && <br />}
             {viewer !== "lender" && (
               <>
                 Lender: <LenderName {...loan.lender} />

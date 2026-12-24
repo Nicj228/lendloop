@@ -52,7 +52,7 @@ function AutomationProblems() {
     <Section title="Automation problems">
       <ErrorText>{error}</ErrorText>
       {failedEvents.length + workflowErrors.length === 0 ? (
-        <p>None. Every notification and reminder has gone out.</p>
+        <p>No notification, reminder or workflow has failed.</p>
       ) : (
         <ul className={listStyle}>
           {failedEvents.map((event) => (
