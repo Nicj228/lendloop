@@ -1,16 +1,25 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import type { LoanParty } from "./access";
 
-const ACTIVITY_LIMIT = 5;
+/** Lists show only the latest message. */
+const ACTIVITY_LIMIT = 1;
 
-async function recentActivity(ctx: QueryCtx, loan: Doc<"loans">) {
+async function recentActivity(ctx: QueryCtx, loan: Doc<"loans">, limit: number) {
   const events = await ctx.db
     .query("automationEvents")
     .withIndex("by_loan", (q) => q.eq("loanId", loan._id))
     .order("desc")
-    .take(ACTIVITY_LIMIT);
+    .take(limit);
   // Error details stay on the admin page.
-  return events.map(({ _id, type, status, updatedAt }) => ({ _id, type, status, updatedAt }));
+  return events.map(({ _id, _creationTime, type, status, updatedAt, recipientId }) => ({
+    _id,
+    type,
+    status,
+    createdAt: _creationTime,
+    updatedAt,
+    recipient: recipientId === loan.lenderId ? ("lender" as const) : ("borrower" as const),
+  }));
 }
 
 /**
@@ -20,13 +29,14 @@ async function recentActivity(ctx: QueryCtx, loan: Doc<"loans">) {
 export async function describeLoan(
   ctx: QueryCtx,
   loan: Doc<"loans">,
-  viewer: "borrower" | "lender" | "admin",
+  viewer: LoanParty | "admin",
+  activityLimit = ACTIVITY_LIMIT,
 ) {
   const [tool, lender, borrower, activity] = await Promise.all([
     ctx.db.get("tools", loan.toolId),
     ctx.db.get("users", loan.lenderId),
     ctx.db.get("users", loan.borrowerId),
-    recentActivity(ctx, loan),
+    recentActivity(ctx, loan, activityLimit),
   ]);
   const other = viewer === "borrower" ? lender : borrower;
   return {
@@ -34,8 +44,8 @@ export async function describeLoan(
     status: loan.status,
     startDate: loan.startDate,
     endDate: loan.endDate,
-    returnedAt: loan.returnedAt ?? null,
     message: viewer === "admin" ? "" : loan.message,
+    requestedAt: loan._creationTime,
     tool: { name: tool?.name ?? "Removed tool", category: tool?.category ?? ("other" as const) },
     lender: {
       name: lender?.displayName || "A neighbor",

@@ -55,7 +55,7 @@ export default defineSchema({
     /** Soft delete: past loans keep pointing at a real tool. */
     removed: v.boolean(),
   })
-    .index("by_removed_and_category", ["removed", "category"])
+    .index("by_removed", ["removed"])
     .index("by_owner_and_removed", ["ownerId", "removed"]),
 
   loans: defineTable({
@@ -71,6 +71,7 @@ export default defineSchema({
   })
     .index("by_tool_and_status", ["toolId", "status"])
     .index("by_lender", ["lenderId"])
+    .index("by_lender_and_status", ["lenderId", "status"])
     .index("by_borrower", ["borrowerId"])
     .index("by_borrower_and_status", ["borrowerId", "status"])
     .index("by_status_and_end", ["status", "endDate"]),

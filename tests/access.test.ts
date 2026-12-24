@@ -37,6 +37,9 @@ describe("signed-out visitors", () => {
       () => t.query(api.tools.listMine, { today: TODAY }),
       () => t.query(api.loans.listMyRequests),
       () => t.query(api.loans.listIncoming),
+      () => t.query(api.loans.get, { loanId }),
+      () => t.query(api.loans.attention, { today: TODAY }),
+      () => t.query(api.tools.get, { toolId, today: TODAY }),
       () => t.query(api.admin.listMembers),
       () => t.mutation(api.tools.create, drill),
       () => t.mutation(api.tools.remove, { toolId }),
@@ -114,6 +117,47 @@ describe("loans", () => {
     const mallory = await signIn(t, "Mallory");
     expect(await mallory.query(api.loans.listIncoming)).toEqual([]);
     expect(await mallory.query(api.loans.listMyRequests)).toEqual([]);
+  });
+
+  it("can be opened by their parties and, without private details, by admins", async () => {
+    const { t } = setup();
+    const lena = await signIn(t, "Lena");
+    const ben = await signIn(t, "Ben");
+    const toolId = await listDrill(lena);
+    const loanId = await ben.mutation(api.loans.request, {
+      toolId,
+      startDate: TODAY,
+      endDate: TODAY,
+      message: "For my shelves",
+    });
+    await lena.mutation(api.loans.approve, { loanId });
+
+    const open = (session: typeof lena) => session.query(api.loans.get, { loanId });
+    expect(await open(lena)).toMatchObject({
+      viewer: "lender",
+      loan: { message: "For my shelves", contactEmail: "ben@example.com" },
+    });
+    expect(await open(ben)).toMatchObject({ viewer: "borrower" });
+    await expect(open(await signIn(t, "Mallory"))).rejects.toThrow("Loan not found");
+    expect(await open(await signInAdmin(t))).toMatchObject({
+      viewer: "admin",
+      loan: { message: "", contactEmail: null },
+    });
+  });
+
+  it("count only what waits for the caller", async () => {
+    const { t } = setup();
+    const lena = await signIn(t, "Lena");
+    const ben = await signIn(t, "Ben");
+    const loanId = await requestLoan(ben, await listDrill(lena));
+    const count = (session: typeof lena, today = TODAY) =>
+      session.query(api.loans.attention, { today });
+
+    expect(await count(lena)).toEqual({ incoming: 1, overdue: 0 });
+    expect(await count(ben)).toEqual({ incoming: 0, overdue: 0 });
+    await lena.mutation(api.loans.approve, { loanId });
+    expect(await count(lena, "2026-06-20")).toEqual({ incoming: 0, overdue: 0 });
+    expect(await count(ben, "2026-06-20")).toEqual({ incoming: 0, overdue: 1 });
   });
 
   it("share contact emails only while approved", async () => {

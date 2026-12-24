@@ -3,13 +3,14 @@ import type { Doc } from "./_generated/dataModel";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import { requireOwnTool, requireUser } from "./lib/access";
 import { availabilityOn, openLoansForTool } from "./lib/availability";
-import { categoryValidator, conditionValidator, type Category } from "./lib/catalog";
+import { categoryValidator, conditionValidator } from "./lib/catalog";
 import { appError } from "./lib/errors";
 import { cleanText } from "./lib/text";
 import { removeListing } from "./lib/listings";
 
 const PUBLIC_LIMIT = 60;
 const BROWSE_LIMIT = 200;
+const PENDING_LIMIT = 50;
 
 const listingFields = {
   name: v.string(),
@@ -27,14 +28,61 @@ function validateListing(args: Pick<Doc<"tools">, keyof typeof listingFields>) {
   };
 }
 
-function activeTools(ctx: QueryCtx, category?: Category) {
-  return ctx.db
+const activeTools = (ctx: QueryCtx) =>
+  ctx.db
     .query("tools")
-    .withIndex("by_removed_and_category", (q) => {
-      const active = q.eq("removed", false);
-      return category ? active.eq("category", category) : active;
-    })
+    .withIndex("by_removed", (q) => q.eq("removed", false))
     .order("desc");
+
+/** The caller's pending and approved loans by tool, to show "Requested" on the board. */
+async function myOpenLoans(ctx: QueryCtx, user: Doc<"users">) {
+  const byStatus = (status: "pending" | "approved") =>
+    ctx.db
+      .query("loans")
+      .withIndex("by_borrower_and_status", (q) => q.eq("borrowerId", user._id).eq("status", status))
+      .take(100);
+  const [approved, pending] = await Promise.all([byStatus("approved"), byStatus("pending")]);
+  // A pending request wins over an approved loan of the same tool: it is the newer news.
+  return new Map([...approved, ...pending].map((loan) => [loan.toolId, loan]));
+}
+
+/** What a signed-in neighbor sees of a tool. */
+async function describeTool(
+  ctx: QueryCtx,
+  tool: Doc<"tools">,
+  user: Doc<"users">,
+  myLoan: Doc<"loans"> | undefined,
+  today: string,
+) {
+  const [owner, openLoans] = await Promise.all([
+    ctx.db.get("users", tool.ownerId),
+    openLoansForTool(ctx, tool._id),
+  ]);
+  return {
+    _id: tool._id,
+    name: tool.name,
+    category: tool.category,
+    condition: tool.condition,
+    description: tool.description,
+    lender: {
+      name: owner?.displayName || "A neighbor",
+      trusted: owner?.trustedLender ?? false,
+    },
+    isMine: tool.ownerId === user._id,
+    availability: availabilityOn(openLoans, today),
+    myLoan: myLoan
+      ? {
+          _id: myLoan._id,
+          status: myLoan.status,
+          startDate: myLoan.startDate,
+          endDate: myLoan.endDate,
+        }
+      : null,
+    // Dates only: who has the tool is between them and the lender.
+    bookedPeriods: openLoans
+      .map(({ startDate, endDate }) => ({ startDate, endDate }))
+      .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+  };
 }
 
 /*
@@ -60,35 +108,28 @@ export const listPublic = query({
 });
 
 export const browse = query({
-  args: { today: v.string(), category: v.optional(categoryValidator) },
-  handler: async (ctx, { today, category }) => {
+  args: { today: v.string() },
+  handler: async (ctx, { today }) => {
     const user = await requireUser(ctx);
-    const tools = await activeTools(ctx, category).take(BROWSE_LIMIT);
+    const [tools, myLoans] = await Promise.all([
+      activeTools(ctx).take(BROWSE_LIMIT),
+      myOpenLoans(ctx, user),
+    ]);
     return await Promise.all(
-      tools.map(async (tool) => {
-        const [owner, openLoans] = await Promise.all([
-          ctx.db.get("users", tool.ownerId),
-          openLoansForTool(ctx, tool._id),
-        ]);
-        return {
-          _id: tool._id,
-          name: tool.name,
-          category: tool.category,
-          condition: tool.condition,
-          description: tool.description,
-          lender: {
-            name: owner?.displayName || "A neighbor",
-            trusted: owner?.trustedLender ?? false,
-          },
-          isMine: tool.ownerId === user._id,
-          availability: availabilityOn(openLoans, today),
-          // Dates only: who has the tool is between them and the lender.
-          bookedPeriods: openLoans
-            .map(({ startDate, endDate }) => ({ startDate, endDate }))
-            .sort((a, b) => a.startDate.localeCompare(b.startDate)),
-        };
-      }),
+      tools.map((tool) => describeTool(ctx, tool, user, myLoans.get(tool._id), today)),
     );
+  },
+});
+
+/** Null once the listing is gone, which can happen while someone is looking at it. */
+export const get = query({
+  args: { toolId: v.id("tools"), today: v.string() },
+  handler: async (ctx, { toolId, today }) => {
+    const user = await requireUser(ctx);
+    const tool = await ctx.db.get("tools", toolId);
+    if (!tool || tool.removed) return null;
+    const myLoans = await myOpenLoans(ctx, user);
+    return await describeTool(ctx, tool, user, myLoans.get(toolId), today);
   },
 });
 
@@ -102,14 +143,24 @@ export const listMine = query({
       .order("desc")
       .take(BROWSE_LIMIT);
     return await Promise.all(
-      tools.map(async ({ _id, name, category, condition, description }) => ({
-        _id,
-        name,
-        category,
-        condition,
-        description,
-        availability: availabilityOn(await openLoansForTool(ctx, _id), today),
-      })),
+      tools.map(async ({ _id, name, category, condition, description }) => {
+        const [openLoans, pending] = await Promise.all([
+          openLoansForTool(ctx, _id),
+          ctx.db
+            .query("loans")
+            .withIndex("by_tool_and_status", (q) => q.eq("toolId", _id).eq("status", "pending"))
+            .take(PENDING_LIMIT),
+        ]);
+        return {
+          _id,
+          name,
+          category,
+          condition,
+          description,
+          availability: availabilityOn(openLoans, today),
+          pendingRequests: pending.length,
+        };
+      }),
     );
   },
 });

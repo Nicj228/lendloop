@@ -44,7 +44,13 @@ export async function requireOwnTool(ctx: QueryCtx, toolId: Id<"tools">) {
   return { user, tool };
 }
 
-type LoanParty = "lender" | "borrower";
+export type LoanParty = "lender" | "borrower";
+
+function partyOf(loan: Doc<"loans"> | null, user: Doc<"users">): LoanParty | null {
+  if (loan?.lenderId === user._id) return "lender";
+  if (loan?.borrowerId === user._id) return "borrower";
+  return null;
+}
 
 /** The caller must be one of the `allowed` parties of this loan. */
 export async function requireLoanParty(
@@ -54,8 +60,7 @@ export async function requireLoanParty(
 ) {
   const user = await requireUser(ctx);
   const loan = await ctx.db.get("loans", loanId);
-  const party: LoanParty | null =
-    loan?.lenderId === user._id ? "lender" : loan?.borrowerId === user._id ? "borrower" : null;
+  const party = partyOf(loan, user);
 
   // Outsiders get the same answer whether or not the loan exists.
   if (!loan || !party) throw appError("NOT_FOUND", "Loan not found.");
@@ -63,4 +68,16 @@ export async function requireLoanParty(
     throw appError("FORBIDDEN", `Only the ${allowed.join(" or ")} can do this.`);
   }
   return { user, loan, party };
+}
+
+/** Reading a loan: its two parties, or an admin (who gets a reduced view). */
+export async function requireLoanViewer(
+  ctx: QueryCtx,
+  loanId: Id<"loans">,
+): Promise<{ loan: Doc<"loans">; viewer: LoanParty | "admin" }> {
+  const user = await requireUser(ctx);
+  const loan = await ctx.db.get("loans", loanId);
+  const viewer = partyOf(loan, user) ?? (user.role === "admin" ? "admin" : null);
+  if (!loan || !viewer) throw appError("NOT_FOUND", "Loan not found.");
+  return { loan, viewer };
 }

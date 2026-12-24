@@ -2,16 +2,21 @@ import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { enqueueLoanEvent } from "./automation/outbox";
-import { requireActiveTool, requireLoanParty, requireUser } from "./lib/access";
+import {
+  requireActiveTool,
+  requireLoanParty,
+  requireLoanViewer,
+  requireUser,
+} from "./lib/access";
 import { findConflict, openLoansForTool } from "./lib/availability";
-import { addDays, daysBetween, isIsoDate, toIsoDate } from "./lib/dates";
+import { toIsoDate } from "./lib/dates";
 import { appError } from "./lib/errors";
 import { describeLoan } from "./lib/loanView";
+import { periodProblem } from "./lib/period";
 import { cleanText } from "./lib/text";
 
 const LIST_LIMIT = 100;
-const MAX_LOAN_DAYS = 60;
-const MAX_DAYS_AHEAD = 365;
+const HISTORY_LIMIT = 50;
 /** Each request notifies someone, so one account cannot flood the neighborhood. */
 const MAX_PENDING_REQUESTS = 20;
 
@@ -41,21 +46,38 @@ export const listIncoming = query({
   },
 });
 
-function validatePeriod(startDate: string, endDate: string, today: string) {
-  if (!isIsoDate(startDate) || !isIsoDate(endDate)) {
-    throw appError("INVALID", "Pick a start and a return date.");
-  }
-  if (startDate < today) throw appError("INVALID", "The start date has already passed.");
-  if (endDate < startDate) {
-    throw appError("INVALID", "The return date must be on or after the start date.");
-  }
-  if (daysBetween(startDate, endDate) >= MAX_LOAN_DAYS) {
-    throw appError("INVALID", `Loans can last at most ${MAX_LOAN_DAYS} days.`);
-  }
-  if (startDate > addDays(today, MAX_DAYS_AHEAD)) {
-    throw appError("INVALID", "Pick a start date within the next year.");
-  }
-}
+/** One loan with its full history. */
+export const get = query({
+  args: { loanId: v.id("loans") },
+  handler: async (ctx, { loanId }) => {
+    const { loan, viewer } = await requireLoanViewer(ctx, loanId);
+    return { viewer, loan: await describeLoan(ctx, loan, viewer, HISTORY_LIMIT) };
+  },
+});
+
+/** What is waiting for the caller, for the counters in the navigation. */
+export const attention = query({
+  args: { today: v.string() },
+  handler: async (ctx, { today }) => {
+    const user = await requireUser(ctx);
+    const [incoming, borrowed] = await Promise.all([
+      ctx.db
+        .query("loans")
+        .withIndex("by_lender_and_status", (q) => q.eq("lenderId", user._id).eq("status", "pending"))
+        .take(LIST_LIMIT),
+      ctx.db
+        .query("loans")
+        .withIndex("by_borrower_and_status", (q) =>
+          q.eq("borrowerId", user._id).eq("status", "approved"),
+        )
+        .take(LIST_LIMIT),
+    ]);
+    return {
+      incoming: incoming.length,
+      overdue: borrowed.filter((loan) => loan.endDate < today).length,
+    };
+  },
+});
 
 export const request = mutation({
   args: {
@@ -72,7 +94,8 @@ export const request = mutation({
     }
 
     const today = toIsoDate(Date.now());
-    validatePeriod(startDate, endDate, today);
+    const problem = periodProblem(startDate, endDate, today);
+    if (problem) throw appError("INVALID", problem);
 
     if (findConflict(await openLoansForTool(ctx, toolId), { startDate, endDate }, today)) {
       throw appError("CONFLICT", "The tool is already booked for some of those days.");

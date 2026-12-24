@@ -22,6 +22,7 @@ import type * as lib_dates from "../lib/dates.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_listings from "../lib/listings.js";
 import type * as lib_loanView from "../lib/loanView.js";
+import type * as lib_period from "../lib/period.js";
 import type * as lib_signature from "../lib/signature.js";
 import type * as lib_text from "../lib/text.js";
 import type * as loans from "../loans.js";
@@ -50,6 +51,7 @@ declare const fullApi: ApiFromModules<{
   "lib/errors": typeof lib_errors;
   "lib/listings": typeof lib_listings;
   "lib/loanView": typeof lib_loanView;
+  "lib/period": typeof lib_period;
   "lib/signature": typeof lib_signature;
   "lib/text": typeof lib_text;
   loans: typeof loans;
