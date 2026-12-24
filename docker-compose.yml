@@ -1,0 +1,60 @@
+# n8n and a local mailbox for LendLoop. Run `npm run setup` first: it writes n8n/.env.
+#
+#   docker compose --env-file n8n/.env up
+#
+#   n8n      http://localhost:5678
+#   Mailpit  http://localhost:8025   every email the workflows send lands here
+
+x-n8n: &n8n
+  image: docker.n8n.io/n8nio/n8n:2.50.20
+  volumes:
+    - n8n_data:/home/node/.n8n
+    - ./n8n:/lendloop:ro
+  # Lets the container reach Convex running on the host.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
+x-n8n-environment: &n8n-environment
+  N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run "npm run setup" first}
+  GENERIC_TIMEZONE: UTC
+  N8N_DIAGNOSTICS_ENABLED: "false"
+  # Execution logs contain names and emails, so they are kept for a week only.
+  EXECUTIONS_DATA_PRUNE: "true"
+  EXECUTIONS_DATA_MAX_AGE: "168"
+
+services:
+  # Loads credentials and workflows once, then exits.
+  n8n-import:
+    <<: *n8n
+    entrypoint: ["node", "/lendloop/import.mjs"]
+    environment:
+      <<: *n8n-environment
+      CONVEX_SITE_URL: ${CONVEX_SITE_URL:-http://host.docker.internal:3211}
+      CONVEX_TO_N8N_SECRET: ${CONVEX_TO_N8N_SECRET:?run "npm run setup" first}
+      N8N_TO_CONVEX_SECRET: ${N8N_TO_CONVEX_SECRET:?run "npm run setup" first}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+
+  # Never sees the signing secrets in its environment, only as encrypted credentials.
+  n8n:
+    <<: *n8n
+    depends_on:
+      n8n-import:
+        condition: service_completed_successfully
+    environment:
+      <<: *n8n-environment
+    ports:
+      - "127.0.0.1:5678:5678"
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+
+volumes:
+  n8n_data:

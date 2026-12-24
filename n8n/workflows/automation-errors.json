@@ -1,0 +1,179 @@
+{
+  "id": "lendloopErrors01",
+  "name": "LendLoop: automation errors",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Error workflow\nn8n runs this when either LendLoop workflow crashes. The report appears on the LendLoop admin page. If Convex itself is down, the failed execution stays visible in n8n.",
+        "width": 900,
+        "height": 200
+      },
+      "id": "11d100b0-0000-4000-8000-000000000030",
+      "name": "Note 29",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "11d100b0-0000-4000-8000-000000000031",
+      "name": "Workflow crashed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "convexSiteUrl",
+              "value": "http://host.docker.internal:3211",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11d100b0-0000-4000-8000-000000000032",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { workflow, execution, trigger } = $('Workflow crashed').first().json;\nconst error = execution?.error ?? trigger?.error;\nconst report = {\n  // A crash inside a trigger has no execution id; one report per workflow and minute is enough.\n  executionId: String(execution?.id ?? 'trigger-' + workflow.id + '-' + Math.floor(Date.now() / 60000)),\n  workflow: workflow.name,\n  node: execution?.lastNodeExecuted ?? 'trigger',\n  message: String(error?.message ?? 'Unknown error'),\n};\n\nreturn [{ json: { body: JSON.stringify(report), timestamp: String(Math.floor(Date.now() / 1000)) } }];"
+      },
+      "id": "11d100b0-0000-4000-8000-000000000033",
+      "name": "Prepare report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "=v1:{{ $json.timestamp }}:POST /n8n/errors:{{ $json.body }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "id": "11d100b0-0000-4000-8000-000000000034",
+      "name": "Sign report",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        600,
+        0
+      ],
+      "credentials": {
+        "crypto": {
+          "id": "lendloopToConvex",
+          "name": "LendLoop: sign requests to Convex"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.convexSiteUrl }}/n8n/errors",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-timestamp",
+              "value": "={{ $json.timestamp }}"
+            },
+            {
+              "name": "x-lendloop-signature",
+              "value": "=v1={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "11d100b0-0000-4000-8000-000000000035",
+      "name": "Report to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Workflow crashed": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Prepare report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare report": {
+      "main": [
+        [
+          {
+            "node": "Sign report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign report": {
+      "main": [
+        [
+          {
+            "node": "Report to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  }
+}
