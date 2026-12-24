@@ -25,6 +25,7 @@ import type * as lib_loanView from "../lib/loanView.js";
 import type * as lib_signature from "../lib/signature.js";
 import type * as lib_text from "../lib/text.js";
 import type * as loans from "../loans.js";
+import type * as seed from "../seed.js";
 import type * as tools from "../tools.js";
 import type * as users from "../users.js";
 
@@ -52,6 +53,7 @@ declare const fullApi: ApiFromModules<{
   "lib/signature": typeof lib_signature;
   "lib/text": typeof lib_text;
   loans: typeof loans;
+  seed: typeof seed;
   tools: typeof tools;
   users: typeof users;
 }>;
