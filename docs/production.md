@@ -10,7 +10,7 @@ In the order I would do it.
 6. **Rate limits.** Requests are capped at 20 pending per person. I would add limits per minute on writes and on the signed endpoints.
 7. **Time zones.** Days are UTC everywhere. A neighborhood should have its own time zone, for due dates and for the hour reminders go out.
 8. **Neighborhoods.** All members share one board. Real use needs groups with invitations, and access checks scoped to them.
-9. **Scale.** The board loads up to 200 tools and reads each one's open loans. Beyond that I would paginate, add search, and store each tool's next free date.
+9. **Scale.** The board loads up to 200 tools and reads each one's open loans. Beyond that I would paginate, move search and filters from the browser to an index, and store each tool's next free date.
 10. **Privacy requests.** Account deletion and export, driven by Clerk's `user.deleted` webhook, and a retention period for old loans and their messages.
 11. **An audit trail for admins.** Who removed a listing or granted a badge, when, and why.
 12. **Browser tests in CI.** Convex functions are covered by automated tests. The full journey through the browser and n8n was tested by hand-run scripts that are not in this repository.

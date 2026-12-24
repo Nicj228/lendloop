@@ -6,7 +6,13 @@ People list tools, ask to borrow them for a few days, and answer requests. n8n s
 
 **Stack:** Next.js 16 (App Router), Clerk, Convex, n8n, TypeScript.
 
-![The tool board](docs/board.png)
+![The tool board](docs/screens/tool-board.png)
+
+| Ask for a tool | Answer requests | Follow a loan |
+| --- | --- | --- |
+| ![Date picker with booked days crossed out](docs/screens/tool-request.png) | ![Incoming requests grouped by urgency](docs/screens/incoming.png) | ![A loan with its activity and emails](docs/screens/loan-detail.png) |
+
+More in [docs/screens](docs/screens): the public page, listings, admin, phone and dark mode.
 
 ## Run it locally
 
@@ -40,7 +46,7 @@ If Convex asks, choose to run locally without an account. In a non-interactive s
    ```sh
    npx convex run seed:demo '{"email":"you+clerk_test@example.com"}'
    ```
-3. In n8n, open **LendLoop: overdue reminders** and press **Execute**. The email shows up in Mailpit, and "Reminder sent just now" on the loan in **My requests**. Run it again: nothing is sent, because today's reminder is already recorded.
+3. In n8n, open **LendLoop: overdue reminders** and press **Execute**. The email shows up in Mailpit, and the reminder shows on the loan in **My requests**. Run it again: nothing is sent, because today's reminder is already recorded.
 4. To see the lender's side, sign in as someone else in a private window, list a tool, and request it from the first account.
 5. Make yourself an admin:
    ```sh
@@ -101,10 +107,11 @@ flowchart LR
 
 ```
 app/                 Routes. app/(app) is the signed-in area.
-components/          UI
+components/          UI. ui.tsx holds the shared pieces, StatusBadge.tsx every status
 convex/
   tools.ts loans.ts users.ts admin.ts    Public functions
   lib/access.ts                          Every authorization rule
+  lib/period.ts                          Date rules, shared by the form and the mutation
   lib/signature.ts                       HMAC signing and verification
   automation/outbox.ts, delivery.ts      Convex -> n8n, with retries
   automation/http.ts, receipts.ts        n8n -> Convex, idempotent writes
@@ -164,7 +171,7 @@ Secrets are in environment variables on the Convex side and in encrypted credent
 | n8n dies halfway | A Convex cron flags events with no receipt after 15 minutes |
 | A reminder fails | The next run picks the loan up again |
 
-Failures appear under **Automation problems** on the admin page, with a **Send again** button for notifications.
+Failures appear under **Automation** on the admin page, with a **Send again** button for notifications.
 
 Known limit: if a reminder email goes out and all five write-backs then fail, running the workflow again that day sends a second email. I chose a rare duplicate over a reminder that is recorded but never sent.
 
